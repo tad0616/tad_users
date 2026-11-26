@@ -1,5 +1,11 @@
 <h2 class="my text-center"><{$smarty.const._MA_TADUSERS_IMPORT_ACCOUNT}></h2>
 
+<{if !$has_tad_base|default:false}>
+    <div class="alert alert-warning my-2">
+        <{$smarty.const._MA_TADUSERS_NEED_TAD_BASE}>
+    </div>
+<{/if}>
+
 <div class="my-2"><{$smarty.const._MA_TADUSERS_IMPORT_README}></div>
 
 <div class="bg-white"><{$smarty.const._MA_TADUSERS_EXCEL_COL}></div>

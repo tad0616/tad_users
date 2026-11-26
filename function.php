@@ -70,6 +70,22 @@ function is_user_webmaster(int $uid): bool
     return is_array($groups) && in_array((int) XOOPS_GROUP_ADMIN, array_map('intval', $groups), true);
 }
 
+//檢查 tad_base 模組是否已安裝啟用且可使用 PhpSpreadsheet
+function has_tad_base_spreadsheet(): bool
+{
+    $autoload = XOOPS_ROOT_PATH . '/modules/tad_base/vendor/autoload.php';
+    if (!is_file($autoload)) {
+        return false;
+    }
+    $module_handler = xoops_gethandler('module');
+    $tad_base_mod = $module_handler->getByDirname('tad_base');
+    if (!is_object($tad_base_mod) || !$tad_base_mod->getVar('isactive')) {
+        return false;
+    }
+    require_once $autoload;
+    return class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class);
+}
+
 //取得帳號 CSV 暫存目錄(位於 XOOPS_VAR_PATH，避免公開網址直接存取)
 function tad_users_csv_dir(): string
 {

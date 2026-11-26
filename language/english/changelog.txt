@@ -1,3 +1,25 @@
+Tad User 2.2 (released on 2026-11-26)
+====================================
+1. Fixed an issue where creating or importing more than ~160 accounts failed due to max_input_vars limits
+2. Fixed an issue where the interest field was not saved when creating accounts
+3. Fixed an issue where account names were not shown in the import result message
+4. Strengthened output escaping in account creation result messages
+5. Enforced XOOPS CSRF token verification for account creation, member editing, batch group/timezone/theme updates, inline editing, and clearing invalid member records
+6. Fixed potential XSS issues in the member list and account preview pages
+7. Fixed a path traversal vulnerability in CSV downloads and switched CSV filenames to cryptographically random names
+8. Fixed extra backslashes added to names and other fields during Excel import
+9. Fixed an issue where saving the member edit form cleared the occupation field or wiped groups when none were selected
+10. Fixed an issue where batch actions from the member check page failed token validation
+11. Updated templates for Smarty 5 compatibility
+12. Strengthened Excel upload validation and switched random password generation to random_bytes()
+13. Fixed duplicate group membership rows when adding users to a group in bulk
+14. Restricted non-webmaster module admins from managing the Webmasters group or webmaster accounts
+15. Moved exported account CSV files to XOOPS_VAR_PATH with automatic cleanup of files older than 24 hours
+16. Replaced md5() with password_hash() when creating or updating user passwords
+17. Fixed OpenID account detection on the member edit page (including _line and user_icq)
+18. Capped batch account generation at 1,000 per run and switched duplicate account checks to batched queries
+19. Preferred PhpSpreadsheet from the tad_base module for Excel imports, with an admin notice when tad_base is not installed
+
 Tad User 2.1 (released on 2026-10-30)
 ====================================
 1. Verifies the XOOPS CSRF token when adding users to a group in bulk

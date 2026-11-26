@@ -61,6 +61,7 @@ if (!empty($groups)) {
     }
 }
 $xoopsTpl->assign('checked_groups', $checked_groups);
+$xoopsTpl->assign('has_tad_base', has_tad_base_spreadsheet());
 
 include_once XOOPS_ROOT_PATH . "/class/xoopsformloader.php";
 $token = new \XoopsFormHiddenToken();
@@ -97,30 +98,44 @@ function import_check($groups = [], $intrest = '')
     $xoopsTpl->assign('groups', $groups);
     $xoopsTpl->assign('intrest', $intrest);
 
-    require XOOPS_ROOT_PATH . '/modules/tadtools/vendor/phpoffice/phpexcel/Classes/PHPExcel/IOFactory.php';
-    $reader   = \PHPExcel_IOFactory::createReader('Excel2007');
-    try {
-        $PHPExcel = $reader->load($upload['tmp_name']);
-    } catch (\Throwable $e) {
-        redirect_header($_SERVER['PHP_SELF'], 3, _MA_TADUSERS_FILE_TYPE_ERROR);
+    // 優先使用 tad_base 模組內附的 PhpSpreadsheet，未安裝時再回退 tadtools 的 PHPExcel
+    $use_phpspreadsheet = has_tad_base_spreadsheet();
+    if ($use_phpspreadsheet) {
+        $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx');
+        try {
+            $spreadsheet = $reader->load($upload['tmp_name']);
+        } catch (\Throwable $e) {
+            redirect_header($_SERVER['PHP_SELF'], 3, _MA_TADUSERS_FILE_TYPE_ERROR);
+        }
+        $sheet         = $spreadsheet->getSheet(0);
+        $highestRow    = $sheet->getHighestRow();
+        $colString     = $sheet->getHighestDataColumn();
+        $highestColumn = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($colString);
+    } else {
+        $phpexcel_path = XOOPS_ROOT_PATH . '/modules/tadtools/vendor/phpoffice/phpexcel/Classes/PHPExcel/IOFactory.php';
+        if (!is_file($phpexcel_path)) {
+            redirect_header($_SERVER['PHP_SELF'], 3, _MA_TADUSERS_NEED_TAD_BASE);
+        }
+        require_once $phpexcel_path;
+        $reader = \PHPExcel_IOFactory::createReader('Excel2007');
+        try {
+            $PHPExcel = $reader->load($upload['tmp_name']);
+        } catch (\Throwable $e) {
+            redirect_header($_SERVER['PHP_SELF'], 3, _MA_TADUSERS_FILE_TYPE_ERROR);
+        }
+        $sheet         = $PHPExcel->getSheet(0);
+        $highestRow    = $sheet->getHighestRow();
+        $colString     = $sheet->getHighestDataColumn();
+        $highestColumn = \PHPExcel_Cell::columnIndexFromString($colString);
     }
 
-    $sheet         = $PHPExcel->getSheet(0);  // 讀取第一個工作表(編號從 0 開始)
-    $highestRow    = $sheet->getHighestRow(); // 取得總列數
-    $colString     = $sheet->getHighestDataColumn();
-    $highestColumn = \PHPExcel_Cell::columnIndexFromString($colString);
-
-    $cell = $sheet->getCellByColumnAndRow(0, 1);
-    $val  = get_value_of_cell($cell);
-
-    preg_match_all('/\d+/', $val, $matches, PREG_OFFSET_CAPTURE);
-
-    $myts  = MyTextSanitizer::getInstance();
     $users = [];
     for ($row = 1; $row <= $highestRow; $row++) {
         //讀取一列中的每一格
         for ($col = 0; $col < $highestColumn; $col++) {
-            $cell              = $sheet->getCellByColumnAndRow($col, $row);
+            $cell = $use_phpspreadsheet
+                ? $sheet->getCell([$col + 1, $row])
+                : $sheet->getCellByColumnAndRow($col, $row);
             // 不再 addslashes:資料以 JSON 傳遞並由 member handler 寫入,加反斜線會讓帳號、姓名多出「\」
             $val               = trim((string) get_value_of_cell($cell));
             $users[$row][$col] = $val;
@@ -165,19 +180,28 @@ function import_check($groups = [], $intrest = '')
 function get_value_of_cell($cell = "")
 {
     if (!is_object($cell)) {
-        $value = '';
-    } else {
-        if (strstr((string) $cell->getValue(), '=')) {
-            $value = $cell->getCalculatedValue();
-        } elseif ($cell->getValue() instanceof PHPExcel_RichText) {
-            $value = $cell->getValue()->getPlainText();
-        } elseif (PHPExcel_Shared_Date::isDateTime($cell)) {
-            $value = PHPExcel_Shared_Date::ExcelToPHPObject($cell->getValue())->format('Y-m-d');
-        } else {
-            $value = $cell->getValue();
-        }
+        return '';
     }
-    return $value;
+    $raw = $cell->getValue();
+    if (is_string($raw) && strpos($raw, '=') === 0) {
+        return $cell->getCalculatedValue();
+    }
+    if (class_exists(\PhpOffice\PhpSpreadsheet\Cell\Cell::class, false) && $cell instanceof \PhpOffice\PhpSpreadsheet\Cell\Cell) {
+        if ($raw instanceof \PhpOffice\PhpSpreadsheet\RichText\RichText) {
+            return $raw->getPlainText();
+        }
+        if (\PhpOffice\PhpSpreadsheet\Shared\Date::isDateTime($cell) && is_numeric($raw)) {
+            return \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($raw)->format('Y-m-d');
+        }
+        return $raw;
+    }
+    if (class_exists('PHPExcel_RichText', false) && $raw instanceof \PHPExcel_RichText) {
+        return $raw->getPlainText();
+    }
+    if (class_exists('PHPExcel_Shared_Date', false) && \PHPExcel_Shared_Date::isDateTime($cell)) {
+        return \PHPExcel_Shared_Date::ExcelToPHPObject($raw)->format('Y-m-d');
+    }
+    return $raw;
 }
 
 function add_user_form()
