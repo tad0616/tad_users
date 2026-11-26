@@ -15,8 +15,19 @@ $uid = Request::getInt('uid') ?: $pk;
 
 switch ($op) {
     case "update_value":
+        // 只接受 POST,並驗證 XOOPS Token(不清除,讓同一頁可連續編輯多個欄位)
+        if ('POST' !== Request::getMethod() || !$GLOBALS['xoopsSecurity']->check(false)) {
+            http_response_code(403);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo implode("\n", $GLOBALS['xoopsSecurity']->getErrors());
+            exit;
+        }
+        $name = Request::getString('name', '', 'POST');
+        $value = Request::getString('value', '', 'POST');
+        $uid = Request::getInt('pk', 0, 'POST');
+        header('Content-Type: text/plain; charset=utf-8');
         echo update_value($name, $value, $uid);
-        break;
+        exit;
 
     case "list_users":
         list_users(
@@ -88,6 +99,11 @@ function list_users($groupid, $keyword, $sort, $order, $limit, $offset)
 
         $from_sys = $user['actkey'] === 'tadusers' ? ' <img src="' . XOOPS_URL . '/modules/tad_users/images/people.png" alt="' . _MA_TADUSERS_FROM_SYS . '" title="' . _MA_TADUSERS_FROM_SYS . '">' : '';
 
+        // 可編輯欄位會被放進 data-value 屬性,必須先跳脫
+        foreach (['name', 'email', 'timezone_offset', 'theme', 'user_icq', 'user_occ', 'user_intrest'] as $col) {
+            $user[$col] = htmlspecialchars((string) $user[$col], ENT_QUOTES, 'UTF-8');
+        }
+
         $rows[] = [
             'del' => '<a href="' . XOOPS_URL . '/modules/system/admin.php?fct=users&op=users_delete&uid=' . $uid . '" target="_blank" class="btn btn-danger btn-sm btn-xs">' . _MA_TADUSERS_DEL . '</a>',
             'chk' => '<input class="form-check-input uid" type="checkbox" name="uid_arr[]" value="' . $uid . '">',
@@ -119,6 +135,12 @@ function update_value($name, $value, $uid)
     if (!in_array($name, $editable_cols, true) || empty($uid)) {
         http_response_code(400);
         return '';
+    }
+
+    // 非站長不可修改站長帳號資料
+    if (!is_site_webmaster() && is_user_webmaster((int) $uid)) {
+        http_response_code(403);
+        return _MA_TADUSERS_ADMIN_ONLY;
     }
 
     $sql = 'UPDATE `' . $xoopsDB->prefix('users') . '` SET `' . $name . '`=? WHERE `uid`=?';

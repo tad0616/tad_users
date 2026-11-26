@@ -3,6 +3,7 @@
 <form action="add.php" method="post">
     <input type="hidden" name="op" value="add_user">
     <input type="hidden" name="accounts_payload" value="<{$accounts_payload|default:''|escape}>">
+    <{$token_form|default:''}>
 	<div class="table-responsive">
 	<table class="table  table-bordered table-hover align-middle">
     <tr class="bg-info white">
@@ -17,29 +18,29 @@
     <{foreach from=$users key=i item=user}>
         <{if $user.id_existed|default:false}>
             <tr class="bg-white">
-                <td><{$user.uname}></td>
-                <td><{$user.name}></td>
-                <td><{$user.email}></td>
-                <td><{$user.passwd}></td>
-                <td><{$intrest|default:''}></td>
+                <td><{$user.uname|escape}></td>
+                <td><{$user.name|default:''|escape}></td>
+                <td><{$user.email|default:''|escape}></td>
+                <td><{$user.passwd|default:''|escape}></td>
+                <td><{$intrest|default:''|escape}></td>
                 <td><{$smarty.const._MA_TADUSERS_ID_EXIST}></td>
             </tr>
         <{else}>
             <tr class="bg-white">
                 <td>
-                    <{$user.uname}>
+                    <{$user.uname|escape}>
                 </td>
                 <td>
-                    <{$user.name}>
+                    <{$user.name|default:''|escape}>
                 </td>
                 <td>
-                    <{$user.email}>
+                    <{$user.email|default:''|escape}>
                 </td>
                 <td>
-                    <{$user.passwd}>
+                    <{$user.passwd|default:''|escape}>
                 </td>
                 <td>
-                    <{$intrest|default:''}>
+                    <{$intrest|default:''|escape}>
                 </td>
                 <td>OK</td>
             </tr>
@@ -52,8 +53,8 @@
         </td>
         <td colspan=4>
             <{foreach from=$group_array key=groupid item=title name=group_array}>
-                <input type="checkbox" name="groups[]" id="group_<{$groupid|default:''}>" value="<{$groupid|default:''}>" <{if $groups && ($groupid|in_array:$groups|| $groupid==2)}>checked<{/if}>>
-                    <label for="group_<{$groupid|default:''}>"><{$title|default:''}></label>
+                <input type="checkbox" name="groups[]" id="group_<{$groupid|default:''}>" value="<{$groupid|default:''}>" <{if $checked_groups.$groupid|default:false}>checked<{/if}>>
+                    <label for="group_<{$groupid|default:''}>"><{$title|default:''|escape}></label>
             <{/foreach}>
         </td>
     </tr>

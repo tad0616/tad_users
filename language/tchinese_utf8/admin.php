@@ -119,3 +119,6 @@ define('_MA_TADUSERS_ADD_USER', '建立帳號');
 define('_MA_TADUSERS_INTREST_COL', '學校代碼');
 define('_MA_TADUSERS_INTREST_COL_DESC', '非必填，教育部學校代碼 6 碼');
 define('_MA_TADUSERS_FILE_NOT_EXIST', '檔案不存在');
+define('_MA_TADUSERS_USER_NOT_EXIST', '使用者不存在');
+define('_MA_TADUSERS_FILE_TYPE_ERROR', '請上傳 Excel 的 .xlsx 檔案');
+define('_MA_TADUSERS_ADMIN_ONLY', '只有網站管理員可以操作站長群組或站長帳號');

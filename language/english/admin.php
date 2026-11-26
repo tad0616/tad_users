@@ -116,3 +116,6 @@ define("_MA_TADUSERS_CREATE_ACCOUNT", "Create a new account");
 define('_MA_TADUSERS_ADD_USER', 'Create account');
 define('_MA_TADUSERS_INTREST_COL', 'School Code');
 define('_MA_TADUSERS_FILE_NOT_EXIST', 'File does not exist');
+define('_MA_TADUSERS_USER_NOT_EXIST', 'User does not exist');
+define('_MA_TADUSERS_FILE_TYPE_ERROR', 'Please upload an Excel .xlsx file');
+define('_MA_TADUSERS_ADMIN_ONLY', 'Only webmasters can manage the Webmasters group or webmaster accounts');

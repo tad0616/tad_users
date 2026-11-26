@@ -55,7 +55,7 @@
                 data-mobile-responsive="true"
                 data-id-field="uid"
                 data-editable-url="<{$xoops_url}>/modules/tad_users/admin/ajax.php"
-                data-editable-params="{op:'update_value'}">
+                data-editable-params="{op:'update_value', XOOPS_TOKEN_REQUEST:'<{$edit_token|default:''|escape:'javascript'|escape}>'}">
                 <thead>
                     <tr>
                         <th class="c n" data-field="del"><{$smarty.const._MA_TADUSERS_DEL}></th>
@@ -87,7 +87,7 @@
                 data-mobile-responsive="true"
                 data-id-field="uid"
                 data-editable-url="<{$xoops_url}>/modules/tad_users/admin/ajax.php"
-                data-editable-params="{op:'update_value'}">
+                data-editable-params="{op:'update_value', XOOPS_TOKEN_REQUEST:'<{$edit_token|default:''|escape:'javascript'|escape}>'}">
                 <thead>
                     <tr>
                         <th class="c n" data-field="del"><{$smarty.const._MA_TADUSERS_DEL}></th>
@@ -131,7 +131,7 @@
                         </td>
                         <td class="c n"><{$user.email}></td>
                         <td class="c n">
-                            <a href="main.php?op=edit_users&uid=<{$user.uid}>&g2p=<{$smarty.get.g2p|intval}>" class="btn btn-warning btn-sm btn-xs" data-toggle="tooltip" data-bs-toggle="tooltip" data-html="true" data-bs-html="true" title="<{$user.groups}>"><{$smarty.const._MA_TADUSERS_EDIT}></a>
+                            <a href="main.php?op=edit_users&uid=<{$user.uid}>&g2p=<{$g2p|default:0}>" class="btn btn-warning btn-sm btn-xs" data-toggle="tooltip" data-bs-toggle="tooltip" data-html="true" data-bs-html="true" title="<{$user.groups|escape}>"><{$smarty.const._MA_TADUSERS_EDIT}></a>
                         </td>
                         <td class="c n"><{$user.timezone_offset}></td>
                         <td class="c n"><{$user.theme}></td>
@@ -146,7 +146,7 @@
                                 <li class="text-danger"><{$ng|default:''}></li>
                             <{/foreach}>
                         <{else}>
-                            <span <{if $user.bio_list|default:false}> data-toggle="tooltip" data-bs-toggle="tooltip" data-html="true" data-bs-html="true" title="<{$user.bio_list}>"<{/if}>><{$user.bio}></span>
+                            <span <{if $user.bio_list|default:false}> data-toggle="tooltip" data-bs-toggle="tooltip" data-html="true" data-bs-html="true" title="<{$user.bio_list|escape}>"<{/if}>><{$user.bio}></span>
                         <{/if}>
                         </td>
                     </tr>
@@ -157,14 +157,14 @@
         <{$token_form|default:''}>
     <{elseif $mode=="ng"}>
         <div class="alert alert-success">
-            <h3><{$group_array.$groupid}><{$smarty.const._MA_TADUSERS_ALL_OK}></h3>
+            <h3><{$group_array.$groupid|default:''|escape}><{$smarty.const._MA_TADUSERS_ALL_OK}></h3>
         </div>
     <{/if}>
 
 </form>
 
 <script type='text/javascript'>
-    $().ready(function(){
+    $(function(){
         $("#op1").on('change', function(){
             var op1 = $("#op1").val();
             if(op1 == 'add_group' || op1=='del_group'){

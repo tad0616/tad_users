@@ -1,4 +1,4 @@
-<h1 class="my"><{$smarty.const._MA_TADUSERS_EDIT_ACCOUNT|sprintf:$user.uname}></h1>
+<h1 class="my"><{$edit_title|default:''}></h1>
 
 <{include file="$xoops_rootpath/modules/tad_users/templates/sub_search_bar.tpl"}>
 
@@ -21,7 +21,7 @@
             <td class="c"><a href="<{$xoops_url}>/userinfo.php?uid=<{$user.uid}>"><{$user.uname}></a></td>
             <td class="c"><{$user.email}></td>
             <td class="c">
-                <{if ($user.user_intrest && $user.icq && $uname|strpos:"_") or $uname|strpos:"_line" or $user.uname|strpos:"_fb" or $user.uname|strpos:"_goo"}>
+                <{if $is_openid|default:false}>
                     <a href="<{$xoops_url}>/modules/tad_login/admin/ps_tool.php?keyword=<{$user.uname}>" target="_blank"><{$smarty.const._MA_TADUSERS_MODIFY_OPENID_PASSWD}></a>
                 <{else}>
                     <input type="text" name="pass" id="pass" class="form-control " title="<{$smarty.const._MA_TADUSERS_PASSWD_TIP}>" data-toggle="tooltip" data-bs-toggle="tooltip">
@@ -34,7 +34,8 @@
             <td class="c">
                 <input type="hidden" name="op" value="update_user">
                 <input type="hidden" name="uid" value="<{$user.uid}>">
-                <input type="hidden" name="g2p" value="<{$smarty.get.g2p|intval}>">
+                <input type="hidden" name="g2p" value="<{$g2p|default:0}>">
+                <{$token_form|default:''}>
                 <button type="submit" class="btn btn-primary"><i class="fa fa-floppy-disk" aria-hidden="true"></i>  <{$smarty.const._TAD_SUBMIT}></button>
             </td>
         </tr>

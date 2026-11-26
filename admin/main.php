@@ -26,6 +26,14 @@ if (!empty($op1)) {
     $op = $op2;
 }
 
+// 會變更資料的操作,一律只接受 POST 並驗證 XOOPS Token
+$write_ops = ['update_user', 'add_group', 'del_group', 'del_users', 'update_timezone_offset', 'update_theme', 'clear_uid0'];
+if (in_array($op, $write_ops, true)) {
+    if ('POST' !== Request::getMethod() || !$GLOBALS['xoopsSecurity']->check()) {
+        redirect_header('main.php', 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
+    }
+}
+
 switch ($op) {
     case "update_user":
         update_user($uid);
@@ -148,7 +156,14 @@ function check_members($groupid = '')
 
     }
     $xoopsTpl->assign('users', $users);
+    $xoopsTpl->assign('g2p', Request::getInt('g2p'));
 
+    //加入Token安全機制(批次操作表單與 clear_uid0 表單共用)
+    include_once XOOPS_ROOT_PATH . "/class/xoopsformloader.php";
+    $token = new \XoopsFormHiddenToken();
+    $xoopsTpl->assign("token_form", $token->render());
+    // 行內編輯專用 Token(可重複使用)
+    $xoopsTpl->assign('edit_token', $GLOBALS['xoopsSecurity']->createToken());
 }
 
 function user_groups($uid, $group_array = [])
@@ -175,11 +190,13 @@ function arrayToUl($array, $show_key = true)
 {
     $html = "<ul>";
     foreach ($array as $key => $value) {
+        $key = htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8');
         $html .= $show_key ? '<li>' . $key : '<li>';
 
         if (is_array($value)) {
             $html .= arrayToUl($value); // 遞迴呼叫處理子陣列
         } else {
+            $value = htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
             $html .= $show_key ? ': ' . $value : $value;
         }
 
@@ -214,11 +231,18 @@ function list_users($groupid = "", $key = "")
     $token = new \XoopsFormHiddenToken();
     $token_form = $token->render();
     $xoopsTpl->assign("token_form", $token_form);
+    // 行內編輯專用 Token(可重複使用)
+    $xoopsTpl->assign('edit_token', $GLOBALS['xoopsSecurity']->createToken());
 }
 
 function edit_users($uid = "")
 {
     global $xoopsDB, $xoopsTpl;
+    $uid = (int) $uid;
+    if (!is_site_webmaster() && is_user_webmaster($uid)) {
+        redirect_header('main.php', 3, _MA_TADUSERS_ADMIN_ONLY);
+    }
+
     $FormValidator = new FormValidator(".myForm", false);
     $FormValidator->render('topLeft');
 
@@ -232,8 +256,28 @@ function edit_users($uid = "")
     $result = Utility::query($sql, 'i', [$uid]) or Utility::web_error($sql, __FILE__, __LINE__);
 
     $users = $xoopsDB->fetchArray($result);
-    $users = array_map('htmlspecialchars', $users);
+    if (!$users) {
+        redirect_header('main.php', 3, _MA_TADUSERS_USER_NOT_EXIST);
+    }
+    $raw_uname = (string) $users['uname'];
+    $raw_user_icq = trim((string) ($users['user_icq'] ?? ''));
+    $users = array_map(function ($v) {
+        return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+    }, $users);
     $xoopsTpl->assign('user', $users);
+
+    // 判斷是否為 OpenID 帳號(_fb、_goo、_line 或 user_icq 存有 OpenID 身份別)
+    $is_openid = (strpos($raw_uname, '_fb') !== false)
+        || (strpos($raw_uname, '_goo') !== false)
+        || (strpos($raw_uname, '_line') !== false)
+        || ($raw_user_icq !== '');
+    $xoopsTpl->assign('is_openid', $is_openid);
+    $xoopsTpl->assign('edit_title', sprintf(_MA_TADUSERS_EDIT_ACCOUNT, $users['uname']));
+    $xoopsTpl->assign('g2p', Request::getInt('g2p'));
+
+    include_once XOOPS_ROOT_PATH . "/class/xoopsformloader.php";
+    $token = new \XoopsFormHiddenToken();
+    $xoopsTpl->assign("token_form", $token->render());
 
     require XOOPS_ROOT_PATH . "/class/xoopsformloader.php";
     $form = new \XoopsFormSelectGroup("", "group", false, $userGroups, 6, true);
@@ -245,22 +289,55 @@ function update_user($uid = "")
 {
     global $xoopsDB;
 
-    $and_pass = "";
-    if (!empty($_POST['pass'])) {
-        $pass = md5($_POST['pass']);
-        $and_pass = ",pass='{$pass}'";
+    $uid = (int) $uid;
+    if (empty($uid)) {
+        return;
     }
-    $user_occ = (string) $_POST['user_occ'];
-    $bio = (string) $_POST['bio'];
 
-    $sql = 'UPDATE `' . $xoopsDB->prefix('users') . '` SET `user_occ`=?, `bio`=?' . $and_pass . ' WHERE `uid`=?';
-    Utility::query($sql, 'ssi', [$user_occ, $bio, $uid]) or Utility::web_error($sql, __FILE__, __LINE__);
+    // 非站長不可修改站長帳號
+    $is_webmaster = is_site_webmaster();
+    if (!$is_webmaster && is_user_webmaster($uid)) {
+        redirect_header('main.php', 3, _MA_TADUSERS_ADMIN_ONLY);
+    }
 
-    //更新群組
+    // 密碼不可過濾字元,使用 getText 取得原始內容並以 password_hash 雜湊
+    $pass_input = Request::getText('pass', '', 'POST');
+    $pass_hash = ($pass_input !== '') ? password_hash($pass_input, PASSWORD_DEFAULT) : null;
+    $bio = Request::getText('bio', '', 'POST');
+
+    // 編輯表單沒有 user_occ 欄位,只有確實送出時才更新,避免被清空
+    $set_parts = ['`bio`=?'];
+    $types = 's';
+    $params = [$bio];
+    if (Request::hasVar('user_occ', 'POST')) {
+        $set_parts[] = '`user_occ`=?';
+        $types .= 's';
+        $params[] = Request::getText('user_occ', '', 'POST');
+    }
+    if ($pass_hash !== null) {
+        $set_parts[] = '`pass`=?';
+        $types .= 's';
+        $params[] = $pass_hash;
+    }
+    $types .= 'i';
+    $params[] = $uid;
+    $sql = 'UPDATE `' . $xoopsDB->prefix('users') . '` SET ' . implode(', ', $set_parts) . ' WHERE `uid`=?';
+    Utility::query($sql, $types, $params) or Utility::web_error($sql, __FILE__, __LINE__);
+
+    //更新群組(沒有送出任何群組時不更動,避免使用者的群組被全部清空)
+    $group_arr = array_values(array_unique(array_filter(array_map('intval', Request::getArray('group', [], 'POST')))));
+    if (!$is_webmaster) {
+        $group_arr = array_values(array_filter($group_arr, static function (int $gid): bool {
+            return $gid !== (int) XOOPS_GROUP_ADMIN;
+        }));
+    }
+    if (empty($group_arr)) {
+        return;
+    }
     $sql = 'DELETE FROM `' . $xoopsDB->prefix('groups_users_link') . '` WHERE `uid`=?';
     Utility::query($sql, 'i', [$uid]) or Utility::web_error($sql, __FILE__, __LINE__);
 
-    foreach ($_POST['group'] as $group_id) {
+    foreach ($group_arr as $group_id) {
         $group_id = (int) $group_id;
         $sql = 'INSERT INTO `' . $xoopsDB->prefix('groups_users_link') . '` (`groupid`, `uid`) VALUES (?, ?)';
         Utility::query($sql, 'ii', [$group_id, $uid]) or Utility::web_error($sql, __FILE__, __LINE__);
@@ -272,22 +349,54 @@ function add_group($groupid)
 {
     global $xoopsDB;
 
-    if (!$GLOBALS['xoopsSecurity']->check()) {
-        redirect_header('main.php', 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
+    $groupid = (int) $groupid;
+    if ($groupid <= 0) {
+        return;
+    }
+    if (!is_site_webmaster() && $groupid === (int) XOOPS_GROUP_ADMIN) {
+        redirect_header('main.php', 3, _MA_TADUSERS_ADMIN_ONLY);
+    }
+
+    $uid_arr = array_values(array_unique(array_filter(
+        array_map('intval', Request::getArray('uid_arr', [], 'POST')),
+        static function (int $uid): bool {
+            return $uid > 0;
+        }
+    )));
+    if (empty($uid_arr)) {
         return;
     }
 
-    foreach ($_POST['uid_arr'] as $uid) {
+    // 先查出這批會員中已屬於該群組的 uid，避免重複插入 groups_users_link
+    $placeholders = implode(',', array_fill(0, count($uid_arr), '?'));
+    $types = 'i' . str_repeat('i', count($uid_arr));
+    $params = array_merge([$groupid], $uid_arr);
+    $sql = 'SELECT `uid` FROM `' . $xoopsDB->prefix('groups_users_link') . '` WHERE `groupid`=? AND `uid` IN (' . $placeholders . ')';
+    $result = Utility::query($sql, $types, $params) or Utility::web_error($sql, __FILE__, __LINE__);
+
+    $existing = [];
+    while (list($existing_uid) = $xoopsDB->fetchRow($result)) {
+        $existing[(int) $existing_uid] = true;
+    }
+
+    foreach ($uid_arr as $uid) {
+        if (isset($existing[$uid])) {
+            continue;
+        }
         $sql = 'INSERT INTO `' . $xoopsDB->prefix('groups_users_link') . '` (`groupid`, `uid`) VALUES (?, ?)';
         Utility::query($sql, 'ii', [$groupid, $uid]) or Utility::web_error($sql, __FILE__, __LINE__);
-
+        $existing[$uid] = true;
     }
 }
 
 function del_group($groupid)
 {
     global $xoopsDB;
-    foreach ($_POST['uid_arr'] as $uid) {
+    $groupid = (int) $groupid;
+    if (!is_site_webmaster() && $groupid === (int) XOOPS_GROUP_ADMIN) {
+        redirect_header('main.php', 3, _MA_TADUSERS_ADMIN_ONLY);
+    }
+    foreach (Request::getArray('uid_arr', [], 'POST') as $uid) {
         $sql = 'DELETE FROM `' . $xoopsDB->prefix('groups_users_link') . '` WHERE `uid`=? AND `groupid`=?';
         Utility::query($sql, 'ii', [$uid, $groupid]) or Utility::web_error($sql, __FILE__, __LINE__);
 
@@ -298,7 +407,16 @@ function update_users_value($name, $value)
 {
     global $xoopsDB;
 
-    foreach ($_POST['uid_arr'] as $uid) {
+    if (!in_array($name, ['timezone_offset', 'theme'], true)) {
+        return '';
+    }
+
+    $is_webmaster = is_site_webmaster();
+    foreach (Request::getArray('uid_arr', [], 'POST') as $uid) {
+        $uid = (int) $uid;
+        if (!$is_webmaster && is_user_webmaster($uid)) {
+            continue;
+        }
         $sql = 'UPDATE `' . $xoopsDB->prefix('users') . '` SET `' . $name . '`=? WHERE `uid`=?';
         Utility::query($sql, 'si', [$value, $uid]) or Utility::web_error($sql, __FILE__, __LINE__);
 
@@ -311,15 +429,16 @@ function update_users_value($name, $value)
 function del_users()
 {
     $member_handler = xoops_getHandler('member');
-    if ($_SERVER['SERVER_ADDR'] != '127.0.0.1' && !$GLOBALS['xoopsSecurity']->check()) {
-        redirect_header('main.php', 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
-    }
 
-    if (@isset($_POST['uid_arr']) || @$_POST['uid_arr'] !== '') {
+    $uid_arr = Request::getArray('uid_arr', [], 'POST');
+    if (!empty($uid_arr)) {
         $error = '';
-        foreach ($_POST['uid_arr'] as $uid) {
+        foreach ($uid_arr as $uid) {
             $uid = (int) $uid;
             $user = $member_handler->getUser($uid);
+            if (!is_object($user)) {
+                continue;
+            }
             $groups = $user->getGroups();
             if (!empty($groups) && in_array(XOOPS_GROUP_ADMIN, $groups)) {
                 $error .= sprintf(_MA_TADUSERS_NO_ADMINSUPP, $user->getVar('uname'));

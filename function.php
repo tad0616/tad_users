@@ -36,7 +36,9 @@ function group_select($select_name = "groupid", $value = array(), $js = "", $mod
         if ($group_type == 'Anonymous') {
             continue;
         }
-        $count = (int) $groupid_count[$groupid];
+        $count = (int) ($groupid_count[$groupid] ?? 0);
+        $groupid = (int) $groupid;
+        $name = htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8');
         $option .= "<option value='$groupid' $selected>{$name} ({$count})</option>";
     }
     $main = "
@@ -45,6 +47,62 @@ function group_select($select_name = "groupid", $value = array(), $js = "", $mod
     </select>";
 
     return $main;
+}
+
+//檢查目前登入者是否為網站管理員(站長群組)
+function is_site_webmaster(): bool
+{
+    global $xoopsUser;
+    if (!is_object($xoopsUser)) {
+        return false;
+    }
+    return in_array((int) XOOPS_GROUP_ADMIN, array_map('intval', $xoopsUser->getGroups()), true);
+}
+
+//檢查指定會員是否屬於站長群組
+function is_user_webmaster(int $uid): bool
+{
+    if ($uid <= 0) {
+        return false;
+    }
+    $member_handler = xoops_gethandler('member');
+    $groups = $member_handler->getGroupsByUser($uid);
+    return is_array($groups) && in_array((int) XOOPS_GROUP_ADMIN, array_map('intval', $groups), true);
+}
+
+//取得帳號 CSV 暫存目錄(位於 XOOPS_VAR_PATH，避免公開網址直接存取)
+function tad_users_csv_dir(): string
+{
+    $dir = XOOPS_VAR_PATH . '/data/tad_users';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0755, true);
+    }
+    return $dir;
+}
+
+//批次查詢已存在的帳號名稱，回傳 [uname => uid]
+function existing_ids(array $ids): array
+{
+    global $xoopsDB;
+
+    $ids = array_values(array_unique(array_filter(array_map('strval', $ids), static function (string $id): bool {
+        return $id !== '';
+    })));
+    if (empty($ids)) {
+        return [];
+    }
+
+    $existed = [];
+    foreach (array_chunk($ids, 500) as $chunk) {
+        $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+        $types = str_repeat('s', count($chunk));
+        $sql = 'SELECT `uid`, `uname` FROM `' . $xoopsDB->prefix('users') . '` WHERE `uname` IN (' . $placeholders . ')';
+        $result = Utility::query($sql, $types, $chunk) or Utility::web_error($sql, __FILE__, __LINE__);
+        while (list($uid, $uname) = $xoopsDB->fetchRow($result)) {
+            $existed[(string) $uname] = (int) $uid;
+        }
+    }
+    return $existed;
 }
 
 //檢查帳號是否已經存在
@@ -75,6 +133,21 @@ function add_user($data = [], $groups = [])
     $member_handler = xoops_gethandler('member');
     $msg = ['ok' => [], 'err' => [], 'g_err' => []];
 
+    // 非站長禁止建立屬於站長群組的帳號
+    $allow_admin_group = is_site_webmaster();
+    $filtered_groups = [];
+    foreach ((array) $groups as $gid) {
+        $gid = (int) $gid;
+        if ($gid <= 0) {
+            continue;
+        }
+        if (!$allow_admin_group && $gid === (int) XOOPS_GROUP_ADMIN) {
+            continue;
+        }
+        $filtered_groups[$gid] = $gid;
+    }
+    $groups = array_values($filtered_groups);
+
     foreach ($data as $i => $mem) {
         if (!is_array($mem) || (empty($mem['uname']) && empty($mem['id']))) {
             continue;
@@ -94,7 +167,7 @@ function add_user($data = [], $groups = [])
         $newuser->setVar('uname', $uname);
         $newuser->setVar('name', $name);
         $newuser->setVar('email', $email);
-        $newuser->setVar('pass', md5($mem['passwd']));
+        $newuser->setVar('pass', password_hash($mem['passwd'], PASSWORD_DEFAULT));
         $newuser->setVar('user_avatar', 'blank.gif');
         //$actkey = substr(md5(uniqid(mt_rand(), 1)), 0, 8);
         $newuser->setVar('actkey', "tadusers");
