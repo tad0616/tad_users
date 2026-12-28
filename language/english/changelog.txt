@@ -1,3 +1,7 @@
+Tad User 2.3 (released on 2026-12-28)
+====================================
+1. Fixed an issue where the member list AJAX endpoint could not find the Tadtools Utility class in some environments
+
 Tad User 2.2 (released on 2026-11-26)
 ====================================
 1. Fixed an issue where creating or importing more than ~160 accounts failed due to max_input_vars limits
