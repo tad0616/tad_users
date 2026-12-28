@@ -1,6 +1,13 @@
 <?php
 use XoopsModules\Tadtools\Utility;
 
+if (!class_exists('XoopsModules\Tadtools\Utility') && defined('XOOPS_ROOT_PATH')) {
+    $tadtools_autoloader = XOOPS_ROOT_PATH . '/modules/tadtools/preloads/autoloader.php';
+    if (is_file($tadtools_autoloader)) {
+        require_once $tadtools_autoloader;
+    }
+}
+
 function group_array()
 {
     global $xoopsDB;
