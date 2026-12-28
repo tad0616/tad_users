@@ -4,7 +4,7 @@ $modversion = [];
 //---模組基本資訊---//
 $modversion['name'] = _MI_TADUSERS_NAME;
 // $modversion['version'] = 1.8;
-$modversion['version']     = $_SESSION['xoops_version'] >= 20511 ? '2.4.0-Stable' : '2.4';
+$modversion['version']     = $_SESSION['xoops_version'] >= 20511 ? '2.3.0-Stable' : '2.3';
 $modversion['description'] = _MI_TADUSERS_DESC;
 $modversion['author']      = _MI_TADUSERS_AUTHOR;
 $modversion['credits']     = _MI_TADUSERS_CREDITS;
@@ -16,8 +16,9 @@ $modversion['dirname']     = basename(dirname(__FILE__));
 
 //---模組狀態資訊---//
 // release: 2026-12-28 v2.3
-$modversion['release_date']        = '2026-12-28';
+$modversion['release_date']        = '2026-12-28'; // release: 2026-12-28 v2.3
 $modversion['module_website_url']  = 'https://tad0616.net/';
+$modversion['module_github_repository'] = 'tad0616/' . basename(__DIR__);
 $modversion['module_website_name'] = _MI_TAD_WEB;
 $modversion['module_status']       = 'release';
 $modversion['author_website_url']  = 'https://tad0616.net/';
